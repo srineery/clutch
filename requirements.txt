@@ -1,0 +1,6 @@
+numpy
+scipy
+pandas
+matplotlib
+nba_api
+pytest
