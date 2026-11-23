@@ -19,7 +19,6 @@ notebooks/     exploration
 scripts/       pipelines
 tests/
 reports/       figures and write-up
-docs/          timeline, study notes
 ```
 
 ## Setup
