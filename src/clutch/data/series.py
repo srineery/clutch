@@ -1,1 +1,1 @@
-"""Historical playoff series and championship prices."""
+"""Playoff series prices; vig removal to market-implied series probabilities."""

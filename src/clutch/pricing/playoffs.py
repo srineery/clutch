@@ -1,1 +1,1 @@
-"""Series and championship pricing by Monte Carlo over the bracket."""
+"""Playoff series pricing by Monte Carlo from per-game win probabilities."""

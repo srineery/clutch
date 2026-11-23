@@ -1,1 +1,0 @@
-"""Hedging and position sizing."""
