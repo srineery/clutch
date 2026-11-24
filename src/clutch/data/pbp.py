@@ -79,3 +79,39 @@ def list_games(season: str) -> pd.DataFrame:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     games.to_parquet(path, index=False)
     return games
+
+
+def fetch_game(game_id: str, season: str) -> dict:
+    """Return the raw PlayByPlayV3 response for one game, downloading only if not cached.
+
+    Cached as JSON at RAW_DIR/<season>/<game_id>.json. Retries with exponential backoff.
+    """
+    path = RAW_DIR / season / f"{game_id}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+
+    last_error = None
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            data = PlayByPlayV3(game_id=game_id, timeout=REQUEST_TIMEOUT).get_dict()
+            if not data.get("game", {}).get("actions"):
+                raise ValueError(f"Empty play-by-play returned for game {game_id}")
+            break
+        except Exception as err:  # timeouts, connection errors, bad or empty responses
+            last_error = err
+            if attempt < MAX_RETRIES:
+                time.sleep(BACKOFF_BASE ** attempt)
+    else:
+        raise RuntimeError(
+            f"Failed to fetch game {game_id} after {MAX_RETRIES} attempts"
+        ) from last_error
+
+    time.sleep(PAUSE_SECONDS)
+
+    # Write to a temporary file first, then rename, so an interrupted run never
+    # leaves a half-written file that later looks like a valid cache hit.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(path)
+    return data
