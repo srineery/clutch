@@ -1,8 +1,4 @@
-"""Download play-by-play for one or more seasons.
-
-usage: python scripts/fetch_pbp.py 2023-24 2024-25
-safe to ctrl-c and re-run, cached games get skipped
-"""
+"""download play by play for the seasons given on the command line"""
 import sys
 
 from clutch.data.pbp import fetch_season
