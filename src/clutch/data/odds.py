@@ -5,6 +5,8 @@ from pathlib import Path
 import pandas as pd
 from nba_api.stats.static import teams
 
+from clutch.data.pbp import list_games
+
 # paths
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = REPO_ROOT / "data"
@@ -42,3 +44,26 @@ def load_odds(season: str) -> pd.DataFrame:
         "odds_margin": raw["Win_Margin"],
     })
     return odds.sort_values(["date", "home"]).reset_index(drop=True)
+
+
+def match_odds(season: str) -> pd.DataFrame:
+    """odds joined to the regular season games with a check that both agree on the result"""
+    games = list_games(season)
+    odds = load_odds(season)
+
+    # one to one so a duplicate odds row raises instead of doubling a game
+    joined = games.merge(odds, on=["date", "home", "away"], how="left", validate="one_to_one")
+
+    matched = joined["ml_home"].notna()
+    print(f"{season}: {matched.sum()}/{len(games)} games matched to odds")
+    if (~matched).any():
+        print(joined.loc[~matched, ["game_id", "date", "home", "away"]].to_string(index=False))
+
+    # flag games where the odds file has a different result so they can be dropped later
+    joined = joined[matched].copy()
+    joined["odds_margin_ok"] = joined["odds_margin"] == joined["home_pts"] - joined["away_pts"]
+    n_bad = (~joined["odds_margin_ok"]).sum()
+    print(f"{season}: {n_bad} matched games where the odds file disagrees on the result")
+
+    cols = ["game_id", "season", "date", "home", "away", "spread_home", "ml_home", "ml_away", "odds_margin_ok"]
+    return joined[cols].reset_index(drop=True)

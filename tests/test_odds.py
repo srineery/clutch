@@ -39,3 +39,35 @@ def test_load_odds_rejects_unknown_team():
     make_db(odds.ODDS_DB, [ROW | {"Away": "Seattle SuperSonics"}])
     with pytest.raises(ValueError, match="Seattle SuperSonics"):
         odds.load_odds("2024-25")
+
+
+GAMES = pd.DataFrame({
+    "game_id": ["0022400001", "0022400002", "0022400003"],
+    "season": "2024-25",
+    "date": pd.to_datetime(["2024-10-22", "2024-10-22", "2024-10-23"]),
+    "home": ["BOS", "LAL", "DET"], "away": ["NYK", "MIN", "IND"],
+    "home_pts": [132.0, 110.0, 100.0], "away_pts": [109.0, 103.0, 115.0],
+})
+
+
+def test_match_odds_joins_and_flags_bad_results(monkeypatch, capsys):
+    monkeypatch.setattr(odds, "list_games", lambda season: GAMES)
+    lakers = ROW | {"Home": "Los Angeles Lakers", "Away": "Minnesota Timberwolves", "Win_Margin": 99}
+    playoff = ROW | {"Date": "2025-05-01"}
+    # pistons game has no odds row
+    make_db(odds.ODDS_DB, [ROW, lakers, playoff])
+    m = odds.match_odds("2024-25")
+
+    assert m["game_id"].tolist() == ["0022400001", "0022400002"]   # unmatched and playoff rows gone
+    assert m["odds_margin_ok"].tolist() == [True, False]           # lakers result disagrees
+    assert m["spread_home"].tolist() == [-6.0, -6.0]
+    out = capsys.readouterr().out
+    assert "2/3 games matched" in out
+    assert "0022400003" in out
+
+
+def test_match_odds_rejects_duplicate_odds_rows(monkeypatch):
+    monkeypatch.setattr(odds, "list_games", lambda season: GAMES)
+    make_db(odds.ODDS_DB, [ROW, ROW])
+    with pytest.raises(pd.errors.MergeError):
+        odds.match_odds("2024-25")
