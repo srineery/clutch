@@ -2,6 +2,7 @@
 import sqlite3
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from nba_api.stats.static import teams
 
@@ -67,3 +68,24 @@ def match_odds(season: str) -> pd.DataFrame:
 
     cols = ["game_id", "season", "date", "home", "away", "spread_home", "ml_home", "ml_away", "odds_margin_ok"]
     return joined[cols].reset_index(drop=True)
+
+
+def american_to_prob(ml):
+    """american moneyline to the win probability it pays out at including the vig"""
+    ml = np.asarray(ml, dtype=float)
+    # favourites like -250 risk 250 to win 100 and underdogs like +205 risk 100 to win 205
+    return np.where(ml < 0, -ml, 100) / (np.abs(ml) + 100)
+
+
+def devig(ml_home, ml_away, method: str = "normalise"):
+    """home win probability with the bookmaker margin taken out"""
+    q_home = american_to_prob(ml_home)
+    q_away = american_to_prob(ml_away)
+
+    if method == "normalise":
+        # scale both sides down so they add to one
+        return q_home / (q_home + q_away)
+    if method == "midpoint":
+        # halfway between the price to back home and the price to back away read as a home price
+        return (q_home + (1 - q_away)) / 2
+    raise ValueError(f"unknown method {method!r}")

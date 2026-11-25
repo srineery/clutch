@@ -71,3 +71,23 @@ def test_match_odds_rejects_duplicate_odds_rows(monkeypatch):
     make_db(odds.ODDS_DB, [ROW, ROW])
     with pytest.raises(pd.errors.MergeError):
         odds.match_odds("2024-25")
+
+
+def test_american_to_prob():
+    assert odds.american_to_prob([-250, 205, 100, -100]) == pytest.approx([250 / 350, 100 / 305, 0.5, 0.5])
+
+
+def test_devig_both_methods():
+    # celtics -250 knicks +205 adds to about 1.04 before the vig comes out
+    assert odds.devig(-250, 205, "normalise") == pytest.approx((250 / 350) / (250 / 350 + 100 / 305))
+    assert odds.devig(-250, 205, "midpoint") == pytest.approx((250 / 350 + 205 / 305) / 2)
+
+    # an even game is a coin flip either way and both methods agree on who is favoured
+    for method in ["normalise", "midpoint"]:
+        assert odds.devig(-110, -110, method) == pytest.approx(0.5)
+        assert odds.devig(150, -180, method) < 0.5
+
+
+def test_devig_rejects_unknown_method():
+    with pytest.raises(ValueError, match="shin"):
+        odds.devig(-110, -110, "shin")
