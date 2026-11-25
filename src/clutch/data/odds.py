@@ -89,3 +89,22 @@ def devig(ml_home, ml_away, method: str = "normalise"):
         # halfway between the price to back home and the price to back away read as a home price
         return (q_home + (1 - q_away)) / 2
     raise ValueError(f"unknown method {method!r}")
+
+
+def build_odds(season: str) -> pd.DataFrame:
+    """matched odds with home win probability under both vig methods and the drift mu saved to parquet"""
+    odds = match_odds(season)
+
+    odds["p_normalise"] = devig(odds["ml_home"], odds["ml_away"], "normalise")
+    odds["p_midpoint"] = devig(odds["ml_home"], odds["ml_away"], "midpoint")
+
+    # expected home margin over the game is minus the home spread
+    odds["mu"] = -odds["spread_home"]
+
+    # a home favourite on the moneyline should also be favoured on the spread
+    clash = (odds["p_normalise"] > 0.5) != (odds["mu"] > 0)
+    print(f"{season}: {clash.sum()} games where the spread and moneyline disagree on the favourite")
+
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    odds.to_parquet(PROCESSED_DIR / f"odds_{season}.parquet", index=False)
+    return odds

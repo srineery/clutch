@@ -19,6 +19,7 @@ ROW = {"Date": "2024-10-22", "Home": "Boston Celtics", "Away": "New York Knicks"
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(odds, "ODDS_DB", tmp_path / "OddsData.sqlite")
+    monkeypatch.setattr(odds, "PROCESSED_DIR", tmp_path / "processed")
 
 
 def test_load_odds_maps_teams_and_flips_spread():
@@ -91,3 +92,20 @@ def test_devig_both_methods():
 def test_devig_rejects_unknown_method():
     with pytest.raises(ValueError, match="shin"):
         odds.devig(-110, -110, "shin")
+
+
+def test_build_odds_adds_probabilities_and_mu(monkeypatch, capsys):
+    monkeypatch.setattr(odds, "list_games", lambda season: GAMES)
+    # lakers are favoured on the spread but the underdog on the moneyline
+    lakers = ROW | {"Home": "Los Angeles Lakers", "Away": "Minnesota Timberwolves",
+                    "Spread": 1.0, "ML_Home": 110, "ML_Away": -130, "Win_Margin": 7}
+    make_db(odds.ODDS_DB, [ROW, lakers])
+    o = odds.build_odds("2024-25")
+
+    assert o["mu"].tolist() == [6.0, 1.0]
+    assert o["p_normalise"].iloc[0] == pytest.approx(odds.devig(-250, 205, "normalise"))
+    assert o["p_midpoint"].iloc[0] == pytest.approx(odds.devig(-250, 205, "midpoint"))
+    assert "1 games where the spread and moneyline disagree" in capsys.readouterr().out
+
+    saved = pd.read_parquet(odds.PROCESSED_DIR / "odds_2024-25.parquet")
+    pd.testing.assert_frame_equal(saved, o)
