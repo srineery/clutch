@@ -217,6 +217,20 @@ def test_to_margins_path():
     assert m["t"].is_monotonic_increasing
 
 
+def test_to_margins_ignores_stale_score_after_buzzer():
+    # like game 0022301202 where the replay and end rows repeat the score from before the last shot
+    data = {"game": {"gameId": "0022301202", "actions": [
+        action(1, "PT12M00.00S", "0", "0"),
+        action(4, "PT00M05.40S", "119", "112"),
+        action(4, "PT00M00.30S", "122", "112"),     # buzzer 3
+        action(4, "PT00M00.00S", "119", "112"),     # instant replay with the old score
+        action(4, "PT00M00.00S", "119", "112"),     # end of 4th with the old score
+    ]}}
+    m = pbp.to_margins(data)
+
+    assert m["x"].tolist() == [0, 7, 10]
+
+
 def test_build_margins_checks_final_margin(monkeypatch, capsys):
     games = pd.DataFrame({
         "game_id": ["0022400001", "0022400002", "0022400003"],

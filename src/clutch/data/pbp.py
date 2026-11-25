@@ -177,6 +177,10 @@ def to_margins(data: dict) -> pd.DataFrame:
     home = pd.to_numeric(actions["scoreHome"], errors="coerce").ffill().fillna(0)
     away = pd.to_numeric(actions["scoreAway"], errors="coerce").ffill().fillna(0)
 
+    # scores never go down so this ignores rows like replays that repeat an old score
+    home = home.cummax()
+    away = away.cummax()
+
     path = pd.DataFrame({"t": t, "x": (home - away).astype(int)})
     path = path.sort_values("t", kind="stable")
 
