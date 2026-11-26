@@ -74,3 +74,24 @@ def test_win_prob_matches_monte_carlo():
     t, x, mu, sigma = 0.5, 3, 2.0, 15.0
     end = x + mu * (1 - t) + sigma * np.sqrt(1 - t) * rng.standard_normal(200_000)
     assert brownian.win_prob(t, x, mu, sigma) == pytest.approx((end > 0).mean(), abs=0.005)
+
+
+def test_greeks_match_finite_differences():
+    # nudge the margin and the clock a tiny bit and compare with the formulas
+    t, x, mu, sigma, h = np.array([0.0, 0.5, 0.9]), np.array([0.0, 4.0, -2.0]), 3.0, 15.0, 1e-4
+    g = brownian.greeks(t, x, mu, sigma)
+    p = lambda t, x: brownian.win_prob(t, x, mu, sigma)
+
+    assert g["delta"] == pytest.approx((p(t, x + h) - p(t, x - h)) / (2 * h), rel=1e-5)
+    assert g["gamma"] == pytest.approx((p(t, x + h) - 2 * p(t, x) + p(t, x - h)) / h**2, rel=1e-3)
+    assert g["theta"] == pytest.approx((p(t + h, x) - p(t - h, x)) / (2 * h), rel=1e-5)
+
+
+def test_greeks_signs_and_buzzer():
+    # with no drift a lead gets safer as time runs out and a deficit gets worse
+    g = brownian.greeks([0.5, 0.5, 1.0], [5, -5, 5], 0, 15)
+    assert g["theta"][0] > 0 > g["theta"][1]
+    # a point matters more late in a close game
+    assert brownian.greeks(0.95, 0, 0, 15)["delta"] > brownian.greeks(0.1, 0, 0, 15)["delta"]
+    # nothing moves after the buzzer
+    assert [g[name][2] for name in ["delta", "gamma", "theta"]] == [0, 0, 0]

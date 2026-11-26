@@ -50,3 +50,26 @@ def win_prob(t, x, mu, sigma):
     # at the buzzer the leader has won and a tie goes to overtime which is a coin flip
     at_buzzer = 0.5 * (1 + np.sign(x))
     return np.where(time_left > 0, p, at_buzzer)
+
+
+def greeks(t, x, mu, sigma) -> dict:
+    """delta gamma and theta of the home win probability"""
+    t, x = np.asarray(t, dtype=float), np.asarray(x, dtype=float)
+    time_left = np.clip(1 - t, 0, None)
+    safe = np.where(time_left > 0, time_left, 1)
+
+    # same z as win prob and its density which every greek is built from
+    spread = sigma * np.sqrt(safe)
+    z = (x + mu * safe) / spread
+    density = norm.pdf(z)
+
+    # delta is what one more point is worth and gamma is how fast that changes with the margin
+    delta = density / spread
+    gamma = -z * density / spread**2
+
+    # theta is the change per unit of game time so a lead firms up as the clock runs
+    theta = density * (x - mu * safe) / (2 * spread * safe)
+
+    # at the buzzer nothing changes any more so all greeks are zero
+    done = time_left == 0
+    return {name: np.where(done, 0.0, g) for name, g in [("delta", delta), ("gamma", gamma), ("theta", theta)]}
