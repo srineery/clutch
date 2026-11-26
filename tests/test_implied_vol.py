@@ -19,3 +19,39 @@ def test_implied_sigma_drops_small_spreads_and_clashes():
     assert np.isnan(sigma[:3]).all()
     # exactly at the cut off is kept
     assert sigma[3] == pytest.approx(16)
+
+
+def test_realised_sigma_by_hand():
+    import pandas as pd
+    margins = pd.DataFrame({
+        "game_id": ["a"] * 5 + ["b"] * 5 + ["c"] * 2,
+        "t": [0, 0.25, 0.5, 0.75, 1] * 2 + [0, 1],
+        "x": [0, 5, 10, 15, 20] + [0, 8, 4, 4, 0] + [0, 3],
+    })
+    mu = pd.Series({"a": 20.0, "b": 0.0})    # game c has no spread
+    rv = implied_vol.realised_sigma(margins, mu)
+
+    # game a moves exactly with its drift so nothing is left over
+    assert rv["a"] == pytest.approx(0)
+    # game b is 8 then 4 then 0 then 4 so 64 + 16 + 0 + 16
+    assert rv["b"] == pytest.approx(np.sqrt(96))
+    assert np.isnan(rv["c"])
+
+
+def test_realised_sigma_has_no_drift_bias():
+    import pandas as pd
+    # simulate big and small favourites with the same sigma and check both come out the same
+    rng = np.random.default_rng(2)
+    n_games, n_steps, sigma = 3000, 100, 12.0
+    mu = pd.Series(np.where(np.arange(n_games) % 2, 2.0, 15.0))
+    steps = mu.to_numpy()[:, None] / n_steps + sigma * np.sqrt(1 / n_steps) * rng.standard_normal((n_games, n_steps))
+    x = np.hstack([np.zeros((n_games, 1)), steps.cumsum(axis=1)])
+    margins = pd.DataFrame({
+        "game_id": np.repeat(np.arange(n_games), n_steps + 1),
+        "t": np.tile(np.linspace(0, 1, n_steps + 1), n_games),
+        "x": x.ravel(),
+    })
+    rv = implied_vol.realised_sigma(margins, mu)
+
+    for drift in [2.0, 15.0]:
+        assert np.sqrt((rv[mu == drift] ** 2).mean()) == pytest.approx(sigma, rel=0.03)
