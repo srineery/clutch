@@ -1,6 +1,7 @@
 """brownian motion model of the score margin with win probability and greeks"""
 import numpy as np
 import pandas as pd
+from scipy.stats import norm
 
 
 def sample_paths(margins: pd.DataFrame, steps: int = 4) -> pd.DataFrame:
@@ -35,3 +36,17 @@ def fit_sigma(margins: pd.DataFrame, steps: int = 4) -> tuple[float, float]:
     n_games = paths["game_id"].nunique()
     sigma = np.sqrt(((dx - mu * dt) ** 2).sum() / n_games)
     return float(mu), float(sigma)
+
+
+def win_prob(t, x, mu, sigma):
+    """chance the home team wins from margin x at time t"""
+    t, x = np.asarray(t, dtype=float), np.asarray(x, dtype=float)
+    time_left = np.clip(1 - t, 0, None)
+
+    # put a dummy 1 where no time is left so the division never hits zero
+    safe = np.where(time_left > 0, time_left, 1)
+    p = norm.cdf((x + mu * safe) / (sigma * np.sqrt(safe)))
+
+    # at the buzzer the leader has won and a tie goes to overtime which is a coin flip
+    at_buzzer = 0.5 * (1 + np.sign(x))
+    return np.where(time_left > 0, p, at_buzzer)

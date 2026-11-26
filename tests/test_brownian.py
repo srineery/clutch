@@ -49,3 +49,28 @@ def test_fit_sigma_recovers_simulated_games():
 
     assert mu_hat == pytest.approx(mu, abs=1.0)
     assert sigma_hat == pytest.approx(sigma, rel=0.03)
+
+
+def test_win_prob_values():
+    # tip off with no drift is a coin flip and with drift it is phi of mu over sigma
+    assert brownian.win_prob(0, 0, 0, 15) == pytest.approx(0.5)
+    assert brownian.win_prob(0, 0, 6, 15) == pytest.approx(0.6554, abs=1e-4)
+    # down 5 at half needs more than the 3 points of drift left
+    assert brownian.win_prob(0.5, -5, 6, 15) < 0.5
+    # works on arrays
+    assert brownian.win_prob([0, 0.5], [0, 0], 6, 15).shape == (2,)
+
+
+def test_win_prob_at_the_buzzer():
+    p = brownian.win_prob([1, 1, 1, 1.02], [3, -3, 0, 2], 6, 15)
+    assert p.tolist() == [1, 0, 0.5, 1]
+    # just before the buzzer a one point lead is nearly certain
+    assert brownian.win_prob(0.9999, 1, 6, 15) > 0.99
+
+
+def test_win_prob_matches_monte_carlo():
+    # simulate the rest of the game from up 3 at half and count how often home ends ahead
+    rng = np.random.default_rng(1)
+    t, x, mu, sigma = 0.5, 3, 2.0, 15.0
+    end = x + mu * (1 - t) + sigma * np.sqrt(1 - t) * rng.standard_normal(200_000)
+    assert brownian.win_prob(t, x, mu, sigma) == pytest.approx((end > 0).mean(), abs=0.005)
