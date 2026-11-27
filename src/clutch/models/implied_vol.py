@@ -1,6 +1,7 @@
 """implied and realised volatility per game and the smile test"""
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
 from scipy.stats import norm
 
 from clutch.models.brownian import sample_paths
@@ -35,3 +36,22 @@ def realised_sigma(margins: pd.DataFrame, mu: pd.Series, steps: int = 4) -> pd.S
     # games with no spread get nan rather than a sum of nothing
     sigma = np.sqrt(squares.groupby(paths["game_id"]).sum(min_count=1))
     return sigma.rename("sigma_rv")
+
+
+def smile_test(games: pd.DataFrame, y: str = "sigma_iv") -> pd.Series:
+    """regress a volatility column on the size of the spread with robust standard errors"""
+    data = games[[y, "mu"]].dropna()
+    abs_mu = sm.add_constant(data["mu"].abs().rename("abs_mu"))
+
+    # hc1 standard errors since the noise in sigma is not the same size for every spread
+    fit = sm.OLS(data[y], abs_mu).fit(cov_type="HC1")
+
+    # no smile means the slope on the spread is zero
+    return pd.Series({
+        "n": int(fit.nobs),
+        "beta0": fit.params["const"],
+        "beta1": fit.params["abs_mu"],
+        "se1": fit.bse["abs_mu"],
+        "t1": fit.tvalues["abs_mu"],
+        "p1": fit.pvalues["abs_mu"],
+    }, name=y)

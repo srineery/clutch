@@ -1,5 +1,6 @@
 numpy
 scipy
+statsmodels
 pandas
 pyarrow
 matplotlib

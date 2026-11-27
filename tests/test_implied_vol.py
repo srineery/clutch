@@ -55,3 +55,29 @@ def test_realised_sigma_has_no_drift_bias():
 
     for drift in [2.0, 15.0]:
         assert np.sqrt((rv[mu == drift] ** 2).mean()) == pytest.approx(sigma, rel=0.03)
+
+
+def test_smile_test_finds_a_slope_and_drops_missing():
+    import pandas as pd
+    rng = np.random.default_rng(3)
+    mu = rng.uniform(-15, 15, 2000)
+    # implied vol falls 0.2 a point of spread and the last game has no sigma
+    sigma = 15 - 0.2 * np.abs(mu) + rng.normal(0, 1, 2000)
+    sigma[-1] = np.nan
+    res = implied_vol.smile_test(pd.DataFrame({"mu": mu, "sigma_iv": sigma}))
+
+    assert res["n"] == 1999
+    assert res["beta0"] == pytest.approx(15, abs=0.2)
+    assert res["beta1"] == pytest.approx(-0.2, abs=0.02)
+    assert res["p1"] < 1e-6
+
+
+def test_smile_test_flat_has_no_slope():
+    import pandas as pd
+    rng = np.random.default_rng(4)
+    mu = rng.uniform(-15, 15, 2000)
+    games = pd.DataFrame({"mu": mu, "gap": rng.normal(0, 1, 2000)})
+    res = implied_vol.smile_test(games, y="gap")
+
+    assert res.name == "gap"
+    assert abs(res["beta1"]) < 3 * res["se1"]
