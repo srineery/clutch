@@ -81,3 +81,20 @@ def test_smile_test_flat_has_no_slope():
 
     assert res.name == "gap"
     assert abs(res["beta1"]) < 3 * res["se1"]
+
+
+def test_plot_smile_bins_and_saves(tmp_path):
+    import pandas as pd
+    games = pd.DataFrame({
+        "mu": [3.0, -3.5, 7.0, -7.0, 15.0],
+        "iv": [14.0, 16.0, 12.0, 12.0, 11.0],
+        "rv": [15.0, 17.0, 16.0, 14.0, 15.0],
+    })
+    path = tmp_path / "figures" / "smile.png"
+    table = implied_vol.plot_smile(games, {"iv": "implied", "rv": "realised"}, path)
+
+    assert path.exists()
+    # away favourites go in by the size of the spread so the two 3s and the two 7s share bins
+    assert table["n"].tolist() == [2, 2, 1]
+    assert table["iv"].tolist() == [15.0, 12.0, 11.0]
+    assert table["abs_mu"].tolist() == [3.25, 7.0, 15.0]

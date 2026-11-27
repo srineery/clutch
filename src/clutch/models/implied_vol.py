@@ -1,4 +1,7 @@
 """implied and realised volatility per game and the smile test"""
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
@@ -8,6 +11,13 @@ from clutch.models.brownian import sample_paths
 
 # below this spread the market is close to a coin flip and mu over a tiny number blows up
 MIN_ABS_MU = 2
+
+# spread bins for the smile plot with the wide last one since few games have huge spreads
+SMILE_BINS = [2, 4, 6, 8, 10, 13, 20]
+
+# blue orange and aqua from the dataviz reference palette in that fixed order
+COLOURS = ["#2a78d6", "#eb6834", "#1baf7a"]
+MARKERS = ["o", "s", "^"]
 
 
 def implied_sigma(mu, p, min_abs_mu: float = MIN_ABS_MU):
@@ -55,3 +65,37 @@ def smile_test(games: pd.DataFrame, y: str = "sigma_iv") -> pd.Series:
         "t1": fit.tvalues["abs_mu"],
         "p1": fit.pvalues["abs_mu"],
     }, name=y)
+
+
+def plot_smile(games: pd.DataFrame, columns: dict, path, bins=SMILE_BINS) -> pd.DataFrame:
+    """mean of each volatility column by spread bin with 95 percent error bars saved as a png"""
+    data = games.assign(abs_mu=games["mu"].abs())
+    data["bin"] = pd.cut(data["abs_mu"], bins, include_lowest=True)
+
+    # mean and standard error in each bin with the x position at the bins average spread
+    groups = data.groupby("bin", observed=True)
+    table = pd.DataFrame({"abs_mu": groups["abs_mu"].mean(), "n": groups.size()})
+    for col in columns:
+        table[col] = groups[col].mean()
+        table[col + "_se"] = groups[col].sem()
+
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for (col, label), colour, marker in zip(columns.items(), COLOURS, MARKERS):
+        ax.errorbar(table["abs_mu"], table[col], yerr=1.96 * table[col + "_se"], color=colour,
+                    marker=marker, markersize=8, linewidth=2, capsize=3, label=label)
+        # name each line at its right end so colour isnt the only way to tell them apart
+        ax.annotate(label, (table["abs_mu"].iloc[-1], table[col].iloc[-1]), xytext=(8, 0),
+                    textcoords="offset points", va="center", fontsize=9, color="#3d3d3a")
+
+    ax.set_xlabel("size of the spread |mu| (points)")
+    ax.set_ylabel("volatility sigma (points)")
+    ax.set_title("implied vs realised volatility by spread", loc="left")
+    ax.grid(axis="y", color="#e4e3dd", linewidth=0.8)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(frameon=False, loc="lower left")
+    ax.set_xlim(right=table["abs_mu"].max() + 4)
+
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return table
