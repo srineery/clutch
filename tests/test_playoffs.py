@@ -27,3 +27,13 @@ def test_series_win_prob_matches_stopping_at_four():
         b += live & ~win
     won = a == 4
     assert playoffs.series_win_prob(p_games) == pytest.approx(won.mean(), abs=0.004)
+
+
+def test_game_probs_home_and_away():
+    p = playoffs.game_probs(0, home_edge=2, sigma=13)
+    # equal teams so home games favour the higher seed and away games mirror them
+    assert p[0] == pytest.approx(1 - p[2])
+    assert p[0] > 0.5 > p[2]
+    assert p.tolist() == [p[0], p[0], p[2], p[2], p[0], p[2], p[0]]
+    # a better team is favoured even on the road
+    assert playoffs.game_probs(5, home_edge=2, sigma=13)[2] > 0.5

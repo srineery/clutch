@@ -1,8 +1,23 @@
 """best of seven series prices from per game win probabilities"""
 import numpy as np
 
+from clutch.models.brownian import win_prob
+
 # games 1 2 5 and 7 are at the higher seed and 3 4 and 6 are away
 HOME_GAMES = [True, True, False, False, True, False, True]
+
+# average home margin from fit_sigma over 2023-24 and 2024-25
+HOME_EDGE = 1.85
+
+# spread of final margins around the spread which calibrated as well as the market
+SIGMA = 13.53
+
+
+def game_probs(gap: float, home_edge: float = HOME_EDGE, sigma: float = SIGMA) -> np.ndarray:
+    """higher seed win probability in each of the seven games given how many points better it is"""
+    # the edge adds at home and comes off on the road
+    mu = np.where(HOME_GAMES, gap + home_edge, gap - home_edge)
+    return win_prob(0, 0, mu, sigma)
 
 
 def series_win_prob(p_games) -> float:
