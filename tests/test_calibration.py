@@ -19,3 +19,17 @@ def test_coin_flip_and_perfect_scores():
     assert calibration.brier_score(won, won) == 0
     # a certain miss is huge but not infinite
     assert np.isfinite(calibration.log_loss([0.0], [1]))
+
+
+def test_plot_reliability_bins_and_saves(tmp_path):
+    won = [1, 0, 1, 1, 0]
+    probs = {"market": [0.15, 0.12, 0.62, 0.68, 0.65], "model": [0.5] * 5}
+    path = tmp_path / "figures" / "reliability.png"
+    table = calibration.plot_reliability(probs, won, path)
+
+    assert path.exists()
+    market = table[table["forecast"] == "market"]
+    # two games near 0.1 with one win and three near 0.6 with two wins
+    assert market["n"].tolist() == [2, 3]
+    assert market["won"].tolist() == pytest.approx([0.5, 2 / 3])
+    assert table[table["forecast"] == "model"]["n"].tolist() == [5]
