@@ -1,14 +1,15 @@
-"""rebuild margins odds and the per game volatility table from raw data then run the smile test"""
+"""rebuild margins odds and the per game volatility table from raw data then run the smile test and calibration"""
 import sys
 
 import pandas as pd
 
 from clutch.data.odds import PROCESSED_DIR, build_odds
 from clutch.data.pbp import build_margins
-from clutch.models.brownian import fit_sigma
+from clutch.evaluation.calibration import brier_score, log_loss, plot_reliability
+from clutch.models.brownian import fit_sigma, sample_paths, win_prob
 from clutch.models.implied_vol import implied_sigma, plot_smile, realised_sigma, smile_test
 
-FIGURE = PROCESSED_DIR.parents[1] / "reports" / "figures" / "smile.png"
+FIGURES = PROCESSED_DIR.parents[1] / "reports" / "figures"
 
 
 def main(seasons: list[str]) -> int:
@@ -40,8 +41,26 @@ def main(seasons: list[str]) -> int:
     print(pd.DataFrame([smile_test(kept, c) for c in columns]).round(4).to_string())
 
     labels = {"sigma_iv_normalise": "implied (normalise)", "sigma_iv_midpoint": "implied (midpoint)", "sigma_rv": "realised"}
-    plot_smile(kept, labels, FIGURE)
-    print(f"saved {FIGURE}")
+    plot_smile(kept, labels, FIGURES / "smile.png")
+
+    # did home win including overtime
+    games = pd.concat([pd.read_parquet(PROCESSED_DIR / f"games_{s}.parquet") for s in seasons])
+    won = vol["game_id"].map(games.set_index("game_id")["final_margin"] > 0)
+
+    # spread of end of regulation margins around the spread as a second sigma for the model
+    end = sample_paths(margins, steps=1).groupby("game_id")["x"].last()
+    sigma_end = (vol["game_id"].map(end) - vol["mu"]).std()
+
+    probs = {
+        "market (normalise)": vol["p_normalise"],
+        f"model sigma {sigma_hat:.2f}": win_prob(0, 0, vol["mu"], sigma_hat),
+        f"model sigma {sigma_end:.2f}": win_prob(0, 0, vol["mu"], sigma_end),
+    }
+    scores = pd.DataFrame({label: {"brier": brier_score(p, won), "log_loss": log_loss(p, won)} for label, p in probs.items()})
+    print(scores.T.round(4).to_string())
+
+    plot_reliability(probs, won, FIGURES / "reliability.png")
+    print(f"saved figures to {FIGURES}")
     return 0
 
 
