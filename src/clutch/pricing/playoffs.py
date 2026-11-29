@@ -1,5 +1,6 @@
 """best of seven series prices from per game win probabilities"""
 import numpy as np
+import pandas as pd
 
 from clutch.models.brownian import win_prob
 
@@ -34,3 +35,20 @@ def series_win_prob(p_games) -> float:
 
     # four or more wins out of seven takes the series
     return float(wins[(len(p_games) + 1) // 2:].sum())
+
+
+def team_ratings(games: pd.DataFrame, home_edge: float = HOME_EDGE) -> pd.Series:
+    """points per game each team is better than average with home court taken out"""
+    # a home win by more than the edge counts for the home team and against the away team
+    edge = np.where(games["neutral_site"], 0, home_edge)
+    margin = games["home_pts"] - games["away_pts"] - edge
+    both = pd.concat([
+        pd.DataFrame({"team": games["home"], "margin": margin}),
+        pd.DataFrame({"team": games["away"], "margin": -margin}),
+    ])
+    return both.groupby("team")["margin"].mean().rename("rating")
+
+
+def price_series(ratings: pd.Series, higher: str, lower: str, **kwargs) -> float:
+    """chance the higher seed wins the series from the two teams ratings"""
+    return series_win_prob(game_probs(ratings[higher] - ratings[lower], **kwargs))
