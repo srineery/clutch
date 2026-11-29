@@ -8,7 +8,7 @@ from clutch.data.odds import PROCESSED_DIR, build_odds
 from clutch.data.pbp import build_margins
 from clutch.evaluation.calibration import brier_score, log_loss, plot_reliability
 from clutch.models.brownian import fit_sigma, win_prob
-from clutch.models.implied_vol import end_sigma, implied_sigma, plot_smile, realised_sigma, smile_test
+from clutch.models.implied_vol import end_sigma, implied_sigma, plot_smile, probit_test, realised_sigma, smile_test
 
 FIGURES = PROCESSED_DIR.parents[1] / "reports" / "figures"
 
@@ -42,6 +42,9 @@ def main(seasons: list[str]) -> int:
     kept = vol[vol["sigma_iv_normalise"].notna()]
     columns = ["sigma_iv_normalise", "sigma_iv_midpoint", "sigma_end", "sigma_rv", "gap_normalise", "gap_midpoint"]
     print(pd.DataFrame([smile_test(kept, c) for c in columns]).round(4).to_string())
+
+    # same question in probit space using every game so small spreads cant blow up the ratio
+    print(pd.DataFrame([probit_test(vol, p) for p in ["p_normalise", "p_midpoint"]]).round(4).to_string())
 
     labels = {"sigma_iv_normalise": "implied (normalise)", "sigma_iv_midpoint": "implied (midpoint)", "sigma_end": "realised (final margin)"}
     plot_smile(kept, labels, FIGURES / "smile.png")

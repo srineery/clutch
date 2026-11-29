@@ -112,6 +112,23 @@ def test_smile_test_flat_has_no_slope():
     assert abs(res["beta1"]) < 3 * res["se1"]
 
 
+def test_probit_test_flat_and_skewed():
+    import pandas as pd
+    rng = np.random.default_rng(4)
+    mu = rng.uniform(-15, 15, 3000)
+    noise = 0.02 * rng.standard_normal(3000)
+
+    # one sigma for every spread gives a straight line and no curve
+    flat = implied_vol.probit_test(pd.DataFrame({"mu": mu, "p_normalise": norm.cdf(mu / 13 + noise)}))
+    assert flat["sigma"] == pytest.approx(13, rel=0.01)
+    assert abs(flat["t"]) < 3
+
+    # sigma falling with the spread bends the line up
+    sigma = 16 - 0.3 * np.abs(mu)
+    skew = implied_vol.probit_test(pd.DataFrame({"mu": mu, "p_normalise": norm.cdf(mu / sigma + noise)}))
+    assert skew["curve"] > 0 and skew["t"] > 10
+
+
 def test_plot_smile_bins_and_saves(tmp_path):
     import pandas as pd
     games = pd.DataFrame({

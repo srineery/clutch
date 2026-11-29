@@ -77,6 +77,24 @@ def smile_test(games: pd.DataFrame, y: str = "sigma_iv") -> pd.Series:
     }, name=y)
 
 
+def probit_test(games: pd.DataFrame, p: str = "p_normalise") -> pd.Series:
+    """skew test that never divides by a small spread by fitting the market price in probit space"""
+    # with one sigma the model says phi inverse of p equals mu over sigma so a straight line through zero
+    data = games[[p, "mu"]].assign(z=norm.ppf(games[p])).replace([np.inf, -np.inf], np.nan).dropna()
+    x = pd.DataFrame({"mu": data["mu"], "curve": data["mu"] * data["mu"].abs()})
+
+    # a positive curve means big spreads get priced with less sigma than small ones
+    fit = sm.OLS(data["z"], sm.add_constant(x)).fit(cov_type="HC1")
+    return pd.Series({
+        "n": int(fit.nobs),
+        "sigma": 1 / fit.params["mu"],
+        "curve": fit.params["curve"],
+        "se": fit.bse["curve"],
+        "t": fit.tvalues["curve"],
+        "p": fit.pvalues["curve"],
+    }, name=p)
+
+
 def plot_smile(games: pd.DataFrame, columns: dict, path, bins=SMILE_BINS) -> pd.DataFrame:
     """mean of each volatility column by spread bin with 95 percent error bars saved as a png"""
     data = games.assign(abs_mu=games["mu"].abs())
