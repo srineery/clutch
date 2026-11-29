@@ -48,6 +48,16 @@ def realised_sigma(margins: pd.DataFrame, mu: pd.Series, steps: int = 4) -> pd.S
     return sigma.rename("sigma_rv")
 
 
+def end_sigma(margins: pd.DataFrame, mu: pd.Series) -> pd.Series:
+    """volatility from how far each game finished from its spread which is what the market is pricing"""
+    # leads shrink within games so quarter steps overstate sigma and only the final margin is like for like
+    end = sample_paths(margins, steps=1).groupby("game_id")["x"].last()
+    miss = end - mu.reindex(end.index)
+
+    # the average size of a normal miss is sigma times root 2 over pi so scale it back up
+    return (miss.abs() * np.sqrt(np.pi / 2)).rename("sigma_end")
+
+
 def smile_test(games: pd.DataFrame, y: str = "sigma_iv") -> pd.Series:
     """regress a volatility column on the size of the spread with robust standard errors"""
     data = games[[y, "mu"]].dropna()

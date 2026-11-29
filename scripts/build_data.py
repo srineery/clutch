@@ -1,13 +1,14 @@
 """rebuild margins odds and the per game volatility table from raw data then run the smile test and calibration"""
 import sys
 
+import numpy as np
 import pandas as pd
 
 from clutch.data.odds import PROCESSED_DIR, build_odds
 from clutch.data.pbp import build_margins
 from clutch.evaluation.calibration import brier_score, log_loss, plot_reliability
-from clutch.models.brownian import fit_sigma, sample_paths, win_prob
-from clutch.models.implied_vol import implied_sigma, plot_smile, realised_sigma, smile_test
+from clutch.models.brownian import fit_sigma, win_prob
+from clutch.models.implied_vol import end_sigma, implied_sigma, plot_smile, realised_sigma, smile_test
 
 FIGURES = PROCESSED_DIR.parents[1] / "reports" / "figures"
 
@@ -26,21 +27,23 @@ def main(seasons: list[str]) -> int:
     # drop the games where the odds file got the result wrong
     vol = odds[odds["odds_margin_ok"]].drop(columns="odds_margin_ok")
 
-    # realised vol for every game then implied vol and the gap under both vig methods
-    vol = vol.join(realised_sigma(margins, vol.set_index("game_id")["mu"]), on="game_id")
+    # realised vol from quarter steps and from the final margin then implied vol under both vig methods
+    mu = vol.set_index("game_id")["mu"]
+    vol = vol.join(realised_sigma(margins, mu), on="game_id").join(end_sigma(margins, mu), on="game_id")
     for method in ["normalise", "midpoint"]:
         vol[f"sigma_iv_{method}"] = implied_sigma(vol["mu"], vol[f"p_{method}"])
-        vol[f"gap_{method}"] = vol[f"sigma_iv_{method}"] - vol["sigma_rv"]
+        # the final margin is what the market prices so thats the gap that counts
+        vol[f"gap_{method}"] = vol[f"sigma_iv_{method}"] - vol["sigma_end"]
 
     vol.to_parquet(PROCESSED_DIR / "vol.parquet", index=False)
     print(f"saved {len(vol)} games to vol.parquet")
 
     # the smile test on implied vol realised vol and the gap between them
     kept = vol[vol["sigma_iv_normalise"].notna()]
-    columns = ["sigma_iv_normalise", "sigma_iv_midpoint", "sigma_rv", "gap_normalise", "gap_midpoint"]
+    columns = ["sigma_iv_normalise", "sigma_iv_midpoint", "sigma_end", "sigma_rv", "gap_normalise", "gap_midpoint"]
     print(pd.DataFrame([smile_test(kept, c) for c in columns]).round(4).to_string())
 
-    labels = {"sigma_iv_normalise": "implied (normalise)", "sigma_iv_midpoint": "implied (midpoint)", "sigma_rv": "realised"}
+    labels = {"sigma_iv_normalise": "implied (normalise)", "sigma_iv_midpoint": "implied (midpoint)", "sigma_end": "realised (final margin)"}
     plot_smile(kept, labels, FIGURES / "smile.png")
 
     # did home win including overtime
@@ -48,8 +51,7 @@ def main(seasons: list[str]) -> int:
     won = vol["game_id"].map(games.set_index("game_id")["final_margin"] > 0)
 
     # spread of end of regulation margins around the spread as a second sigma for the model
-    end = sample_paths(margins, steps=1).groupby("game_id")["x"].last()
-    sigma_end = (vol["game_id"].map(end) - vol["mu"]).std()
+    sigma_end = (vol["sigma_end"] ** 2 * 2 / np.pi).mean() ** 0.5
 
     probs = {
         "market (normalise)": vol["p_normalise"],
